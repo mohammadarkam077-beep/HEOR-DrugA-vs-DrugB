@@ -51,9 +51,3 @@ HEOR-DrugA-vs-DrugB/
 ├── requirements.txt             # Python dependencies
 └── README.md                    # Project documentation
 
-
-  publisher = {GitHub},
-  journal = {GitHub repository},
-  howpublished = {\url{[https://github.com/mohammadarkam077-beep/HEOR-DrugA-vs-DrugB](https://github.com/mohammadarkam077-beep/HEOR-DrugA-vs-DrugB)}}
-}
-Maintained by @mohammadarkam077-beep
