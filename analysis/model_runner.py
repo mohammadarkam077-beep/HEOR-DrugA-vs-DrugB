@@ -6,9 +6,6 @@ Runs the complete HEOR Cost-Effectiveness Model.
 Author: Mohammad Arkam
 """
 
-import inspect
-
-from attrs import inspect
 
 from models.markov import MarkovModel
 from models.economics import EconomicsEngine
@@ -78,8 +75,6 @@ def run_complete_model(parameters,
                        willingness_to_pay=30000,
 ):
 
-    print("Function started")
-    print(willingness_to_pay)
     """
     Runs the complete cost-effectiveness model.
 
@@ -215,9 +210,3 @@ def run_complete_model(parameters,
         "icer": icer_results,
 
     }
-
-print("=" * 60)
-print("MODEL RUNNER IMPORTED")
-print("Signature =", run_complete_model.__signature__ if hasattr(run_complete_model, "__signature__") else "No __signature__")
-print(inspect.signature(run_complete_model))
-print("=" * 60)
