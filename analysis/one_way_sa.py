@@ -141,7 +141,22 @@ class OneWaySensitivityAnalysis:
 
             )
 
-        return pd.DataFrame(results)
+        results_df = pd.DataFrame(results)
+
+        import os
+        os.makedirs("data/outputs", exist_ok=True)
+
+        results_df.to_csv(
+            "data/outputs/owsa_results.csv",
+            index=False
+        )
+
+        print("=" * 60)
+        print("OWSA completed successfully.")
+        print("Results saved to data/outputs/owsa_results.csv")
+        print("=" * 60)
+
+        return results_df
 
     # ======================================================
     # EXPORT RESULTS
