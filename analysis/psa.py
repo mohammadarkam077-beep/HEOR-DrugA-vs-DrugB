@@ -1,3 +1,4 @@
+import os
 import copy
 import numpy as np
 import pandas as pd
@@ -168,9 +169,11 @@ class ProbabilisticSensitivityAnalysis:
 
         results_df = pd.DataFrame(results)
 
+        os.makedirs("data/outputs", exist_ok=True)
+
         results_df.to_csv(
-        "data/outputs/psa_results.csv",
-        index=False
+            "data/outputs/psa_results.csv",
+            index=False
         )
 
         print("=" * 60)
