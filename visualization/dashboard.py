@@ -21,6 +21,7 @@ st.write("Signature:", inspect.signature(mr.run_complete_model))
 st.write("Local Signature:", inspect.signature(run_complete_model))
 from analysis.one_way_sa import OneWaySensitivityAnalysis
 from analysis.budget_impact import BudgetImpactAnalysis
+from analysis.psa import ProbabilisticSensitivityAnalysis
 from visualization.budget_impact_plot import BudgetImpactPlot
 from visualization.tornado_plot import TornadoPlot
 from zipfile import ZipFile
@@ -441,9 +442,21 @@ with tab2:
 
     st.subheader("Probabilistic Cost-Effectiveness Plane")
 
-    psa_df = pd.read_csv(
-        "data/outputs/psa_results.csv"
-    )
+    from pathlib import Path
+
+    psa_file = Path("data/outputs/psa_results.csv")
+
+    if psa_file.exists():
+        psa_df = pd.read_csv(psa_file)
+    else:
+        st.info("Running Probabilistic Sensitivity Analysis...")
+
+        psa = ProbabilisticSensitivityAnalysis(
+            parameters=parameters,
+            n_simulations=1000
+        )
+
+        psa_df = psa.run()
 
     fig_plane = px.scatter(
 
