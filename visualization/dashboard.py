@@ -644,6 +644,14 @@ with tab2:
 
     )
 
+    import os
+
+    os.makedirs("data/outputs", exist_ok=True)
+
+    fig_plane.write_image(
+        "data/outputs/ce_plane.png"
+    )
+
     st.markdown("---")
 
     st.subheader(
@@ -753,6 +761,10 @@ with tab2:
 
     )
 
+    fig_ceac.write_image(
+        "data/outputs/ceac.png"
+    )
+
     prob_30k = (
         psa_df["Incremental Cost"]
         <
@@ -819,13 +831,14 @@ with tab2:
     owsa = OneWaySensitivityAnalysis(parameters)
 
     tornado_df = owsa.run()
+    owsa.export_csv(tornado_df)
 
     tornado = TornadoPlot(
         tornado_df,
         results["icer"]["ICER"]
     )
 
-    fig = tornado.plot(save=False)
+    fig = tornado.plot(save=True)
 
     st.pyplot(fig)
 
@@ -892,7 +905,7 @@ with tab3:
     with left:
 
         fig = budget_plot.annual_budget_plot(
-            save=False
+            save=True
         )
 
         st.pyplot(fig)
@@ -900,7 +913,7 @@ with tab3:
     with right:
 
         fig = budget_plot.cumulative_budget_plot(
-            save=False
+            save=True
         )
 
         st.pyplot(fig)
@@ -910,7 +923,7 @@ with tab3:
     with left:
 
         fig = budget_plot.treated_population_plot(
-            save=False
+            save=True
         )
 
         st.pyplot(fig)
@@ -918,7 +931,7 @@ with tab3:
     with right:
 
         fig = budget_plot.combined_budget_plot(
-            save=False
+            save=True
         )
 
     st.pyplot(fig)
