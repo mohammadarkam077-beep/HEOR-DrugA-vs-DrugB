@@ -7,6 +7,7 @@ Author: Mohammad Arkam
 """
 
 import copy
+import os
 import pandas as pd
 
 from analysis.model_runner import run_complete_model
@@ -141,9 +142,10 @@ class OneWaySensitivityAnalysis:
 
             )
 
+        import os
+
         results_df = pd.DataFrame(results)
 
-        import os
         os.makedirs("data/outputs", exist_ok=True)
 
         results_df.to_csv(

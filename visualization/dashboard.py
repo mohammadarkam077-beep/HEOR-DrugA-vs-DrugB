@@ -27,6 +27,25 @@ from visualization.tornado_plot import TornadoPlot
 from zipfile import ZipFile
 from pathlib import Path
 
+from pathlib import Path
+
+def file_exists(filepath):
+    return Path(filepath).exists()
+
+
+def safe_download_button(label, filepath, download_name, mime="application/octet-stream"):
+    if file_exists(filepath):
+        with open(filepath, "rb") as file:
+            st.download_button(
+                label=label,
+                data=file,
+                file_name=download_name,
+                mime=mime,
+                use_container_width=True,
+            )
+    else:
+        st.warning(f"⚠️ {download_name} not available.")
+
 st.set_page_config(
     page_title="HEOR Dashboard",
     layout="wide"
@@ -957,107 +976,65 @@ with tab4:
 
     st.caption("Complete cost-effectiveness results")
 
-    with open(
+    safe_download_button(
+        "Download PSA Results",
         "data/outputs/psa_results.csv",
-        "rb"
-    ) as file:
+        "psa_results.csv",
+        "text/csv",
+    )
 
-        st.download_button(
-
-            "Download PSA Results",
-
-            file,
-
-            file_name="psa_results.csv"
-        )
-
-    with open(
+    safe_download_button(
+        "Download OWSA Results",
         "data/outputs/owsa_results.csv",
-        "rb"
-    ) as file:
+        "owsa_results.csv",
+        "text/csv",
+    )
 
-        st.download_button(
-
-            "Download OWSA Results",
-
-            file,
-
-            file_name="owsa_results.csv"
-        )
-
-    with open(
+    safe_download_button(
+        "Download Budget Impact",
         "data/outputs/budget_impact.csv",
-        "rb"
-    ) as file:
-
-        st.download_button(
-
-            "Download Budget Impact",
-
-            file,
-
-            file_name="budget_impact.csv"
-        )
+        "budget_impact.csv",
+        "text/csv",
+    )
 
     st.markdown("---")
 
     st.header("📈 Figures")
 
-    with open(
+    safe_download_button(
+        "Download CE Plane",
         "data/outputs/ce_plane.png",
-        "rb"
-    ) as file:
+        "ce_plane.png",
+        "image/png",
+    )
 
-        st.download_button(
-
-            "Download CE Plane",
-
-            file,
-
-            file_name="ce_plane.png"
-        )
-
-    with open(
+    safe_download_button(
+        "Download CEAC",
         "data/outputs/ceac.png",
-        "rb"
-    ) as file:
+        "ceac.png",
+        "image/png",
+    )
 
-        st.download_button(
-
-            "Download CEAC",
-
-            file,
-
-            file_name="ceac.png"
-        )
-
-    with open(
+    safe_download_button(
+        "Download Tornado Diagram",
         "data/outputs/tornado_plot.png",
-        "rb"
-    ) as file:
+        "tornado_plot.png",
+        "image/png",
+    )
 
-        st.download_button(
-
-            "Download Tornado Diagram",
-
-            file,
-
-            file_name="tornado_plot.png"
-        )
-
-    with open(
+    safe_download_button(
+        "Download Budget Impact Plot",
         "data/outputs/budget_impact.png",
-        "rb"
-    ) as file:
+        "budget_impact.png",
+        "image/png",
+    )
 
-        st.download_button(
-
-            "Download Budget Impact Plot",
-
-            file,
-
-            file_name="budget_impact.png"
-        )
+    safe_download_button(
+        "Download Complete Project",
+        "data/outputs/HEOR_Results.zip",
+        "HEOR_Results.zip",
+        "application/zip",
+    )
 
     st.markdown("---")
 
