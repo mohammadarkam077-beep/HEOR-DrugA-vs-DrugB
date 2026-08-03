@@ -13,12 +13,7 @@ import streamlit as st
 from utils.excel_reader import ExcelReader
 from models.parameter_loader import ParameterLoader
 from analysis.model_runner import run_complete_model
-import analysis.model_runner as mr
-import inspect
 
-st.write("Imported from:", inspect.getfile(mr))
-st.write("Signature:", inspect.signature(mr.run_complete_model))
-st.write("Local Signature:", inspect.signature(run_complete_model))
 from analysis.one_way_sa import OneWaySensitivityAnalysis
 from analysis.budget_impact import BudgetImpactAnalysis
 from analysis.psa import ProbabilisticSensitivityAnalysis
@@ -164,11 +159,6 @@ df = excel.read_sheet("Parameters")
 loader = ParameterLoader(df)
 
 parameters = loader.validate()
-
-import inspect
-
-st.write(inspect.getfile(run_complete_model))
-st.code(str(inspect.signature(run_complete_model)))
 
 results = run_complete_model(parameters,
                              willingness_to_pay=wtp_threshold,
