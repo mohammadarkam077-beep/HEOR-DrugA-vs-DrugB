@@ -648,9 +648,12 @@ with tab2:
 
     os.makedirs("data/outputs", exist_ok=True)
 
-    fig_plane.write_image(
-        "data/outputs/ce_plane.png"
-    )
+    try:
+        fig_plane.write_image(
+            "data/outputs/ce_plane.png"
+        )
+    except Exception:
+        pass
 
     st.markdown("---")
 
@@ -761,9 +764,12 @@ with tab2:
 
     )
 
-    fig_ceac.write_image(
-        "data/outputs/ceac.png"
-    )
+    try:
+        fig_ceac.write_image(
+            "data/outputs/ceac.png"
+        )
+    except Exception:
+        pass
 
     prob_30k = (
         psa_df["Incremental Cost"]
@@ -1014,18 +1020,22 @@ with tab4:
 
     st.header("📈 Figures")
 
-    safe_download_button(
-        "Download CE Plane",
-        "data/outputs/ce_plane.png",
-        "ce_plane.png",
-        "image/png",
+    html = fig_plane.to_html()
+
+    st.download_button(
+        "Download CE Plane (Interactive HTML)",
+        html,
+        file_name="ce_plane.html",
+        mime="text/html"
     )
 
-    safe_download_button(
-        "Download CEAC",
-        "data/outputs/ceac.png",
-        "ceac.png",
-        "image/png",
+    html = fig_ceac.to_html()
+
+    st.download_button(
+        "Download CEAC (Interactive HTML)",
+        html,
+        file_name="ceac.html",
+        mime="text/html"
     )
 
     safe_download_button(
