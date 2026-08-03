@@ -1,10 +1,6 @@
 import copy
-from altair import value
-from distro import name
-from matplotlib.pylab import beta
 import numpy as np
 import pandas as pd
-from sympy import beta
 
 from analysis.model_runner import run_complete_model
 
