@@ -5,7 +5,9 @@
 [![R Version](https://img.shields.io/badge/R-4.2%2B-blue)](https://www.r-project.org/)
 [![Topic: HEOR](https://img.shields.io/badge/Domain-HEOR%20%2F%20CEA-orange)](#)
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)]([https://your-app-url.streamlit.app](https://heor-druga-vs-drugb-wu9yvdt7rxck7xdajnkpsd.streamlit.app/))
+## 🚀 Live Demo
+
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://heor-druga-vs-drugb-wu9yvdt7rxck7xdajnkpsd.streamlit.app/)
 
 ## 📌 Executive Summary
 
