@@ -7,6 +7,7 @@ Place this file at: agent/tools.py
 from __future__ import annotations
 
 import copy
+import json
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import brentq
 
 from analysis.budget_impact import BudgetImpactAnalysis
 from analysis.model_runner import run_complete_model
@@ -113,8 +115,8 @@ def _call_complete_model(params: Any, wtp_threshold: float) -> dict[str, Any]:
 def list_model_parameters() -> dict[str, Any]:
     """List all available HEOR model parameter names and their base-case values.
 
-    Call this tool before running a what-if scenario if you are unsure of the exact
-    parameter key name in HEOR_Model.xlsx.
+    Call this tool before running a what-if scenario or break-even price analysis
+    if you are unsure of the exact parameter key name in HEOR_Model.xlsx.
     """
     try:
         params = get_base_parameters()
@@ -224,6 +226,206 @@ def run_what_if_scenario(
             "scenario_drug_a": _to_serializable(scenario_results.get("drug_a")),
             "scenario_drug_b": _to_serializable(scenario_results.get("drug_b")),
             "scenario_icer_details": _to_serializable(scenario_results.get("icer")),
+        }
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
+
+
+def run_multi_parameter_scenario(
+    overrides_json: str,
+    wtp_threshold: float = 30000.0,
+) -> dict[str, Any]:
+    """Run a combined what-if scenario by overriding multiple parameters simultaneously.
+
+    Args:
+        overrides_json: JSON object string mapping exact parameter names to numeric values,
+            e.g. '{"drug_a_cost": 12000, "discount_rate": 0.05}'.
+        wtp_threshold: Willingness-to-pay threshold per QALY (default 30000.0).
+
+    Returns:
+        Dictionary comparing base-case vs. combined scenario outcomes and ICER deltas.
+    """
+    try:
+        parsed = json.loads(overrides_json)
+        if not isinstance(parsed, dict) or not parsed:
+            return {
+                "status": "error",
+                "error": "overrides_json must be a non-empty JSON object of {param_name: numeric_value}.",
+            }
+    except json.JSONDecodeError as exc:
+        return {"status": "error", "error": f"Invalid JSON in overrides_json: {exc}"}
+
+    try:
+        base_params = get_base_parameters()
+        base_dict = _extract_param_dict(base_params)
+        available_keys = list(base_dict.keys())
+
+        unknown_keys = [k for k in parsed if k not in base_dict]
+        if unknown_keys:
+            return {
+                "status": "error",
+                "error": f"Unknown parameter(s): {unknown_keys}",
+                "available_parameters": available_keys,
+            }
+
+        scenario_params = copy.deepcopy(base_params)
+        changes_applied: list[dict[str, Any]] = []
+        for param_name, raw_val in parsed.items():
+            new_val = float(raw_val)
+            old_val = base_dict[param_name]
+            _set_param_value(scenario_params, param_name, new_val)
+            pct_change = None
+            if isinstance(old_val, (int, float, np.number)) and float(old_val) != 0:
+                pct_change = round(((new_val - float(old_val)) / float(old_val)) * 100.0, 2)
+            changes_applied.append(
+                {
+                    "parameter": param_name,
+                    "base_value": _to_serializable(old_val),
+                    "new_value": new_val,
+                    "percent_change": pct_change,
+                }
+            )
+
+        base_results = _call_complete_model(base_params, wtp_threshold)
+        scenario_results = _call_complete_model(scenario_params, wtp_threshold)
+
+        base_icer = base_results.get("icer", {}).get("ICER")
+        scenario_icer = scenario_results.get("icer", {}).get("ICER")
+
+        icer_change = None
+        if (
+            isinstance(base_icer, (int, float, np.number))
+            and isinstance(scenario_icer, (int, float, np.number))
+            and np.isfinite(float(base_icer))
+            and np.isfinite(float(scenario_icer))
+        ):
+            icer_change = round(float(scenario_icer) - float(base_icer), 2)
+
+        is_cost_effective = None
+        if isinstance(scenario_icer, (int, float, np.number)) and np.isfinite(float(scenario_icer)):
+            is_cost_effective = float(scenario_icer) <= float(wtp_threshold)
+
+        return {
+            "status": "success",
+            "changes_applied": changes_applied,
+            "wtp_threshold": wtp_threshold,
+            "base_case_icer": _to_serializable(base_icer),
+            "scenario_icer": _to_serializable(scenario_icer),
+            "icer_change": icer_change,
+            "cost_effective_at_wtp": is_cost_effective,
+            "base_drug_a": _to_serializable(base_results.get("drug_a")),
+            "base_drug_b": _to_serializable(base_results.get("drug_b")),
+            "scenario_drug_a": _to_serializable(scenario_results.get("drug_a")),
+            "scenario_drug_b": _to_serializable(scenario_results.get("drug_b")),
+            "scenario_icer_details": _to_serializable(scenario_results.get("icer")),
+        }
+    except Exception as exc:
+        return {"status": "error", "error": str(exc)}
+
+
+def find_break_even_price(
+    price_param_name: str,
+    target_wtp: float = 30000.0,
+    min_price: float = 0.0,
+    max_price: float = 0.0,
+) -> dict[str, Any]:
+    """Solve for the exact drug price parameter value where ICER equals target_wtp.
+
+    Uses scipy.optimize.brentq for value-based pricing (VBP) / break-even analysis.
+    Call list_model_parameters() first if you are unsure of the exact cost/price key.
+
+    Args:
+        price_param_name: Exact cost or price parameter name in HEOR_Model.xlsx.
+        target_wtp: Target willingness-to-pay threshold per QALY (default 30000.0).
+        min_price: Lower search bound for the price parameter (default 0.0).
+        max_price: Upper search bound (if <= min_price, auto-scales from base price).
+
+    Returns:
+        Dictionary with base price, break-even price, required discount/headroom %,
+        and verified ICER at the break-even price.
+    """
+    try:
+        base_params = get_base_parameters()
+        base_dict = _extract_param_dict(base_params)
+        if price_param_name not in base_dict:
+            return {
+                "status": "error",
+                "error": f"Unknown parameter '{price_param_name}'.",
+                "available_parameters": list(base_dict.keys()),
+            }
+
+        base_price = float(base_dict[price_param_name])
+        base_results = _call_complete_model(base_params, target_wtp)
+        base_icer = float(base_results.get("icer", {}).get("ICER", float("nan")))
+
+        lo = float(min_price)
+        hi = float(max_price) if max_price > lo else max(base_price * 5.0, 500000.0)
+
+        def _objective(candidate_price: float) -> float:
+            trial_params = copy.deepcopy(base_params)
+            _set_param_value(trial_params, price_param_name, float(candidate_price))
+            res = _call_complete_model(trial_params, target_wtp)
+            icer = float(res.get("icer", {}).get("ICER", float("nan")))
+            return icer - float(target_wtp)
+
+        f_lo = _objective(lo)
+        f_hi = _objective(hi)
+
+        # Expand upper bracket automatically if needed
+        if np.isfinite(f_lo) and np.isfinite(f_hi) and f_lo * f_hi > 0:
+            for mult in (10.0, 25.0, 50.0):
+                expanded_hi = max(hi * mult, base_price * mult, 1_000_000.0)
+                f_exp = _objective(expanded_hi)
+                if np.isfinite(f_exp) and f_lo * f_exp <= 0:
+                    hi, f_hi = expanded_hi, f_exp
+                    break
+
+        if not (np.isfinite(f_lo) and np.isfinite(f_hi)):
+            return {
+                "status": "error",
+                "error": "Model returned a non-finite ICER across the price search range (check if incremental QALYs are zero).",
+                "base_price": base_price,
+                "base_case_icer": _to_serializable(base_icer),
+            }
+
+        if f_lo * f_hi > 0:
+            return {
+                "status": "no_root_in_range",
+                "price_param_name": price_param_name,
+                "base_price": base_price,
+                "base_case_icer": round(base_icer, 2),
+                "target_wtp": target_wtp,
+                "search_range": [lo, hi],
+                "icer_at_min_price": round(f_lo + target_wtp, 2),
+                "icer_at_max_price": round(f_hi + target_wtp, 2),
+                "message": (
+                    "No break-even price exists within the tested range: ICER stays "
+                    f"{'above' if f_lo > 0 else 'below'} ${target_wtp:,.0f}/QALY across [{lo:,.2f}, {hi:,.2f}]."
+                ),
+            }
+
+        break_even = float(brentq(_objective, lo, hi, xtol=1e-2, maxiter=100))
+        verify_icer = _objective(break_even) + float(target_wtp)
+        price_diff = break_even - base_price
+        pct_change = round((price_diff / base_price) * 100.0, 2) if base_price != 0 else None
+
+        direction = (
+            f"{abs(pct_change):.1f}% discount required"
+            if pct_change is not None and pct_change < 0
+            else (f"{pct_change:.1f}% pricing headroom" if pct_change is not None else "N/A")
+        )
+
+        return {
+            "status": "success",
+            "price_param_name": price_param_name,
+            "target_wtp": target_wtp,
+            "base_price": round(base_price, 2),
+            "break_even_price": round(break_even, 2),
+            "price_difference": round(price_diff, 2),
+            "percent_change_from_base": pct_change,
+            "pricing_summary": direction,
+            "base_case_icer": round(base_icer, 2),
+            "verified_icer_at_break_even": round(verify_icer, 2),
         }
     except Exception as exc:
         return {"status": "error", "error": str(exc)}
@@ -562,6 +764,8 @@ HEOR_TOOLS = [
     list_model_parameters,
     run_base_case,
     run_what_if_scenario,
+    run_multi_parameter_scenario,
+    find_break_even_price,
     run_one_way_sensitivity,
     run_probabilistic_sensitivity,
     run_budget_impact_analysis,
