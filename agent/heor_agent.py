@@ -22,7 +22,7 @@ from agent.tools import HEOR_TOOLS
 
 load_dotenv()
 
-DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+DEFAULT_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 SYSTEM_INSTRUCTION = """You are an expert Health Economics and Outcomes Research (HEOR) AI assistant embedded in the HEOR-DrugA-vs-DrugB platform.
 
