@@ -18,7 +18,7 @@ import pandas as pd
 from analysis.budget_impact import BudgetImpactAnalysis
 from analysis.model_runner import run_complete_model
 from analysis.one_way_sa import OneWaySensitivityAnalysis
-from analysis.probabilistic_sa import ProbabilisticSensitivityAnalysis
+from analysis.psa import ProbabilisticSensitivityAnalysis
 from models.parameter_loader import ParameterLoader
 from utils.excel_reader import ExcelReader
 
@@ -65,6 +65,8 @@ def _load_cached_parameters(
     reader = ExcelReader(filepath)
     raw_params = reader.read_sheet(sheet_name)
     loader = ParameterLoader(raw_params)
+    if hasattr(loader, "validate"):
+        return loader.validate()
     return loader.load() if hasattr(loader, "load") else loader
 
 
@@ -100,6 +102,14 @@ def _set_param_value(params: Any, param_name: str, new_value: float) -> Any:
     raise KeyError(param_name)
 
 
+def _call_complete_model(params: Any, wtp_threshold: float) -> dict[str, Any]:
+    """Call run_complete_model with willingness_to_pay if supported."""
+    try:
+        return run_complete_model(params, willingness_to_pay=wtp_threshold)
+    except TypeError:
+        return run_complete_model(params)
+
+
 def list_model_parameters() -> dict[str, Any]:
     """List all available HEOR model parameter names and their base-case values.
 
@@ -118,11 +128,11 @@ def list_model_parameters() -> dict[str, Any]:
         return {"status": "error", "error": str(exc)}
 
 
-def run_base_case(wtp_threshold: float = 50000.0) -> dict[str, Any]:
+def run_base_case(wtp_threshold: float = 30000.0) -> dict[str, Any]:
     """Run the base-case Cost-Effectiveness Analysis (CEA) for Drug A vs Drug B.
 
     Args:
-        wtp_threshold: Willingness-to-pay threshold in currency per QALY (default 50000.0).
+        wtp_threshold: Willingness-to-pay threshold in currency per QALY (default 30000.0).
 
     Returns:
         Dictionary with Drug A outcomes, Drug B outcomes, ICER metrics, and
@@ -130,7 +140,7 @@ def run_base_case(wtp_threshold: float = 50000.0) -> dict[str, Any]:
     """
     try:
         params = get_base_parameters()
-        results = run_complete_model(params)
+        results = _call_complete_model(params, wtp_threshold)
         icer_block = results.get("icer", {})
         icer_val = icer_block.get("ICER") if isinstance(icer_block, dict) else None
 
@@ -153,14 +163,14 @@ def run_base_case(wtp_threshold: float = 50000.0) -> dict[str, Any]:
 def run_what_if_scenario(
     param_name: str,
     new_value: float,
-    wtp_threshold: float = 50000.0,
+    wtp_threshold: float = 30000.0,
 ) -> dict[str, Any]:
     """Run a deterministic what-if scenario by overriding one model parameter.
 
     Args:
         param_name: Exact parameter name from list_model_parameters().
         new_value: New numeric value to test for that parameter.
-        wtp_threshold: Willingness-to-pay threshold per QALY (default 50000.0).
+        wtp_threshold: Willingness-to-pay threshold per QALY (default 30000.0).
 
     Returns:
         Dictionary comparing base-case ICER against the modified scenario results.
@@ -180,8 +190,8 @@ def run_what_if_scenario(
                 "available_parameters": available_keys,
             }
 
-        base_results = run_complete_model(base_params)
-        scenario_results = run_complete_model(scenario_params)
+        base_results = _call_complete_model(base_params, wtp_threshold)
+        scenario_results = _call_complete_model(scenario_params, wtp_threshold)
 
         base_icer = base_results.get("icer", {}).get("ICER")
         scenario_icer = scenario_results.get("icer", {}).get("ICER")
@@ -264,14 +274,14 @@ def run_one_way_sensitivity(
 
 def run_probabilistic_sensitivity(
     n_simulations: int = 1000,
-    wtp_threshold: float = 50000.0,
+    wtp_threshold: float = 30000.0,
     random_seed: int = 42,
 ) -> dict[str, Any]:
     """Run Probabilistic Sensitivity Analysis (PSA) via Monte Carlo simulation.
 
     Args:
         n_simulations: Number of Monte Carlo iterations (clamped between 100 and 5000).
-        wtp_threshold: Willingness-to-pay threshold per QALY (default 50000.0).
+        wtp_threshold: Willingness-to-pay threshold per QALY (default 30000.0).
         random_seed: Random seed for reproducibility (default 42).
 
     Returns:
@@ -280,11 +290,17 @@ def run_probabilistic_sensitivity(
     try:
         n_sims = max(100, min(int(n_simulations), 5000))
         params = get_base_parameters()
-        psa = ProbabilisticSensitivityAnalysis(
-            parameters=params,
-            n_simulations=n_sims,
-            random_seed=int(random_seed),
-        )
+        try:
+            psa = ProbabilisticSensitivityAnalysis(
+                parameters=params,
+                n_simulations=n_sims,
+                random_seed=int(random_seed),
+            )
+        except TypeError:
+            psa = ProbabilisticSensitivityAnalysis(
+                parameters=params,
+                n_simulations=n_sims,
+            )
         psa_output = psa.run()
 
         df = psa_output if isinstance(psa_output, pd.DataFrame) else None
@@ -301,16 +317,24 @@ def run_probabilistic_sensitivity(
         if df is not None and not df.empty:
             summary["columns"] = list(df.columns)
             inc_cost_col = next(
-                (c for c in df.columns if c.lower() in ("inc_cost", "incremental_cost", "delta_cost")),
+                (
+                    c
+                    for c in df.columns
+                    if c.lower() in ("incremental cost", "inc_cost", "incremental_cost", "delta_cost")
+                ),
                 None,
             )
             inc_qaly_col = next(
-                (c for c in df.columns if c.lower() in ("inc_qaly", "incremental_qaly", "delta_qaly", "inc_qalys")),
+                (
+                    c
+                    for c in df.columns
+                    if c.lower() in ("incremental qalys", "incremental qaly", "inc_qaly", "incremental_qaly", "delta_qaly", "inc_qalys")
+                ),
                 None,
             )
             if inc_cost_col and inc_qaly_col:
                 nmb = df[inc_qaly_col] * wtp_threshold - df[inc_cost_col]
-                summary["prob_cost_effective_at_wtp"] = round(float((nmb >= 0).mean()), 4)
+                summary["prob_cost_effective_at_wtp"] = round(float((nmb > 0).mean()), 4)
                 summary["mean_incremental_cost"] = round(float(df[inc_cost_col].mean()), 2)
                 summary["mean_incremental_qaly"] = round(float(df[inc_qaly_col].mean()), 4)
 
@@ -329,18 +353,26 @@ def run_probabilistic_sensitivity(
         return {"status": "error", "error": str(exc)}
 
 
-def run_budget_impact_analysis() -> dict[str, Any]:
-    """Run the Budget Impact Analysis (BIA) for adopting Drug B over Drug A.
+def run_budget_impact_analysis(population_growth: float = 0.02) -> dict[str, Any]:
+    """Run the Budget Impact Analysis (BIA) for Drug A vs Drug B.
+
+    Args:
+        population_growth: Annual eligible population growth rate as a decimal (default 0.02 for 2%).
 
     Returns:
         Dictionary containing the calculated multi-year budget impact table/metrics.
     """
     try:
         params = get_base_parameters()
-        base_results = run_complete_model(params)
-        bia_results = BudgetImpactAnalysis(base_results, params).calculate()
+        base_results = _call_complete_model(params, 30000.0)
+        try:
+            bia = BudgetImpactAnalysis(base_results, params, population_growth=population_growth)
+        except TypeError:
+            bia = BudgetImpactAnalysis(base_results, params)
+        bia_results = bia.calculate()
         return {
             "status": "success",
+            "population_growth": population_growth,
             "budget_impact": _to_serializable(bia_results),
         }
     except Exception as exc:
@@ -384,7 +416,7 @@ def _build_hta_markdown(
 
     narrative = executive_narrative.strip() or (
         f"At a willingness-to-pay (WTP) threshold of ${wtp_threshold:,.0f}/QALY, "
-        f"Drug B versus Drug A yields a base-case ICER of {icer_val} ({ce_text})."
+        f"the Drug A vs. Drug B evaluation yields a base-case ICER of {icer_val} ({ce_text})."
     )
 
     lines = [
@@ -395,10 +427,10 @@ def _build_hta_markdown(
         narrative,
         "",
         "## 2. Base-Case Cost-Effectiveness Analysis",
-        "### Drug A (Standard of Care)",
+        "### Drug A",
         *_format_kv_markdown(base_case.get("drug_a", {})),
         "",
-        "### Drug B (Novel Intervention)",
+        "### Drug B",
         *_format_kv_markdown(base_case.get("drug_b", {})),
         "",
         "### Incremental Results",
@@ -453,7 +485,7 @@ def _write_docx_from_markdown(md_text: str, output_path: Path) -> bool:
 
 
 def export_hta_executive_summary(
-    wtp_threshold: float = 50000.0,
+    wtp_threshold: float = 30000.0,
     include_psa: bool = True,
     n_simulations: int = 1000,
     output_format: str = "md",
@@ -465,7 +497,7 @@ def export_hta_executive_summary(
     payer-ready summary file that Streamlit automatically surfaces for download.
 
     Args:
-        wtp_threshold: Willingness-to-pay threshold per QALY (default 50000.0).
+        wtp_threshold: Willingness-to-pay threshold per QALY (default 30000.0).
         include_psa: Whether to include Monte Carlo PSA results (default True).
         n_simulations: PSA iterations if include_psa is True (default 1000).
         output_format: 'md' for Markdown (default) or 'docx' for Word (falls back to 'md' if python-docx is missing).
