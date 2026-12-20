@@ -1,28 +1,28 @@
+import os
 import sys
 from pathlib import Path
-import streamlit as st
+from zipfile import ZipFile
+
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import streamlit as st
 
 # Add project root to Python path
 project_root = Path(__file__).resolve().parent.parent
-sys.path.append(str(project_root))
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
-import streamlit as st
-from utils.excel_reader import ExcelReader
-from models.parameter_loader import ParameterLoader
-from analysis.model_runner import run_complete_model
-
-from analysis.one_way_sa import OneWaySensitivityAnalysis
 from analysis.budget_impact import BudgetImpactAnalysis
+from analysis.model_runner import run_complete_model
+from analysis.one_way_sa import OneWaySensitivityAnalysis
 from analysis.psa import ProbabilisticSensitivityAnalysis
+from models.parameter_loader import ParameterLoader
+from utils.excel_reader import ExcelReader
+from visualization.agent_chat import render_agent_chat
 from visualization.budget_impact_plot import BudgetImpactPlot
 from visualization.tornado_plot import TornadoPlot
-from zipfile import ZipFile
-from pathlib import Path
 
-from pathlib import Path
 
 def file_exists(filepath):
     return Path(filepath).exists()
@@ -41,9 +41,10 @@ def safe_download_button(label, filepath, download_name, mime="application/octet
     else:
         st.warning(f"⚠️ {download_name} not available.")
 
+
 st.set_page_config(
     page_title="HEOR Dashboard",
-    layout="wide"
+    layout="wide",
 )
 
 # ======================================================
@@ -88,28 +89,30 @@ with st.sidebar:
 
     st.success("✅ Budget Impact Analysis")
 
+    st.success("✅ AI HEOR Copilot")
+
     st.divider()
 
     st.subheader("⚙️ Model Settings")
 
     st.metric(
         "Time Horizon",
-        "5 Years"
+        "5 Years",
     )
 
     st.metric(
         "Cycle Length",
-        "1 Month"
+        "1 Month",
     )
 
     st.metric(
         "Discount Rate",
-        "3%"
+        "3%",
     )
 
     st.metric(
         "WTP Threshold",
-        "$30,000/QALY"
+        "$30,000/QALY",
     )
 
     st.divider()
@@ -160,9 +163,10 @@ loader = ParameterLoader(df)
 
 parameters = loader.validate()
 
-results = run_complete_model(parameters,
-                             willingness_to_pay=wtp_threshold,
-                             )
+results = run_complete_model(
+    parameters,
+    willingness_to_pay=wtp_threshold,
+)
 
 # -----------------------------------
 # Executive KPIs
@@ -173,19 +177,19 @@ col1, col2, col3, col4 = st.columns(4)
 with col1:
     st.metric(
         "Drug A Cost 💊",
-        f"${results['drug_a']['Total Cost']:,.2f}"
+        f"${results['drug_a']['Total Cost']:,.2f}",
     )
 
 with col2:
     st.metric(
         "Drug B Cost 💊",
-        f"${results['drug_b']['Total Cost']:,.2f}"
+        f"${results['drug_b']['Total Cost']:,.2f}",
     )
 
 with col3:
     st.metric(
         "💰 ICER",
-        f"${results['icer']['ICER']:,.2f}"
+        f"${results['icer']['ICER']:,.2f}",
     )
 
 decision = (
@@ -197,17 +201,18 @@ decision = (
 with col4:
     st.metric(
         "📋 Decision",
-        decision
+        decision,
     )
 
 st.markdown("---")
 
-tab1, tab2, tab3, tab4 = st.tabs(
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
     [
         "📊 Results",
         "📈 Cost-Effectiveness",
         "💰 Budget Impact",
-        "📥 Downloads"
+        "📥 Downloads",
+        "🤖 AI Copilot",
     ]
 )
 
@@ -219,24 +224,24 @@ with tab1:
         "Metric": [
             "Total Cost",
             "Total QALYs",
-            "Life Years"
+            "Life Years",
         ],
         "Drug A": [
             results["drug_a"]["Total Cost"],
             results["drug_a"]["Total QALYs"],
-            results["drug_a"]["Life Years"]
+            results["drug_a"]["Life Years"],
         ],
         "Drug B": [
             results["drug_b"]["Total Cost"],
             results["drug_b"]["Total QALYs"],
-            results["drug_b"]["Life Years"]
-        ]
+            results["drug_b"]["Life Years"],
+        ],
     })
 
     st.dataframe(
         comparison_df,
         hide_index=True,
-        use_container_width=True
+        use_container_width=True,
     )
 
     st.markdown("---")
@@ -249,8 +254,8 @@ with tab1:
             "Treatment": ["Drug A", "Drug B"],
             "Cost": [
                 results["drug_a"]["Total Cost"],
-                results["drug_b"]["Total Cost"]
-            ]
+                results["drug_b"]["Total Cost"],
+            ],
         })
 
         fig_cost = px.bar(
@@ -259,18 +264,18 @@ with tab1:
             y="Cost",
             color="Treatment",
             text_auto=".2f",
-            title="Total Cost Comparison"
+            title="Total Cost Comparison",
         )
 
         fig_cost.update_layout(
             showlegend=False,
             xaxis_title="Treatment",
-            yaxis_title="Total Cost ($)"
+            yaxis_title="Total Cost ($)",
         )
 
         st.plotly_chart(
             fig_cost,
-            use_container_width=True
+            use_container_width=True,
         )
 
     with col2:
@@ -279,8 +284,8 @@ with tab1:
             "Treatment": ["Drug A", "Drug B"],
             "QALYs": [
                 results["drug_a"]["Total QALYs"],
-                results["drug_b"]["Total QALYs"]
-            ]
+                results["drug_b"]["Total QALYs"],
+            ],
         })
 
         fig_qaly = px.bar(
@@ -289,18 +294,18 @@ with tab1:
             y="QALYs",
             color="Treatment",
             text_auto=".3f",
-            title="QALY Comparison"
+            title="QALY Comparison",
         )
 
         fig_qaly.update_layout(
             showlegend=False,
             xaxis_title="Treatment",
-            yaxis_title="QALYs"
+            yaxis_title="QALYs",
         )
 
         st.plotly_chart(
             fig_qaly,
-            use_container_width=True
+            use_container_width=True,
         )
 
     st.markdown("---")
@@ -309,8 +314,8 @@ with tab1:
         "Treatment": ["Drug A", "Drug B"],
         "Life Years": [
             results["drug_a"]["Life Years"],
-            results["drug_b"]["Life Years"]
-        ]
+            results["drug_b"]["Life Years"],
+        ],
     })
 
     fig_ly = px.bar(
@@ -319,18 +324,18 @@ with tab1:
         y="Life Years",
         color="Treatment",
         text_auto=".3f",
-        title="Life Years Comparison"
+        title="Life Years Comparison",
     )
 
     fig_ly.update_layout(
         showlegend=False,
         xaxis_title="Treatment",
-        yaxis_title="Life Years"
+        yaxis_title="Life Years",
     )
 
     st.plotly_chart(
         fig_ly,
-        use_container_width=True
+        use_container_width=True,
     )
 
 with tab2:
@@ -344,19 +349,19 @@ with tab2:
     with c1:
         st.metric(
             "Incremental Cost",
-            f"${results['icer']['Incremental Cost']:,.2f}"
+            f"${results['icer']['Incremental Cost']:,.2f}",
         )
 
     with c2:
         st.metric(
             "Incremental QALYs",
-            f"{results['icer']['Incremental QALYs']:.3f}"
+            f"{results['icer']['Incremental QALYs']:.3f}",
         )
 
     with c3:
         st.metric(
             "ICER",
-            f"${results['icer']['ICER']:,.2f}"
+            f"${results['icer']['ICER']:,.2f}",
         )
 
     st.markdown("---")
@@ -365,12 +370,12 @@ with tab2:
         "Outcome": ["Drug A", "Drug B"],
         "Cost": [
             results["drug_a"]["Total Cost"],
-            results["drug_b"]["Total Cost"]
+            results["drug_b"]["Total Cost"],
         ],
         "QALYs": [
             results["drug_a"]["Total QALYs"],
-            results["drug_b"]["Total QALYs"]
-        ]
+            results["drug_b"]["Total QALYs"],
+        ],
     })
 
     fig_ce = px.scatter(
@@ -378,23 +383,23 @@ with tab2:
         x="QALYs",
         y="Cost",
         color="Outcome",
-        size=[25,25],
+        size=[25, 25],
         text="Outcome",
-        title="Cost-Effectiveness Comparison"
+        title="Cost-Effectiveness Comparison",
     )
 
     fig_ce.update_traces(
-        textposition="top center"
+        textposition="top center",
     )
 
     fig_ce.update_layout(
         xaxis_title="QALYs",
-        yaxis_title="Cost ($)"
+        yaxis_title="Cost ($)",
     )
 
     st.plotly_chart(
         fig_ce,
-        use_container_width=True
+        use_container_width=True,
     )
 
     st.markdown("---")
@@ -428,30 +433,21 @@ with tab2:
     st.markdown("### Incremental Results")
 
     incremental_df = pd.DataFrame({
-
-        "Parameter":[
+        "Parameter": [
             "Incremental Cost",
             "Incremental QALYs",
-            "ICER"
+            "ICER",
         ],
-
-        "Value":[
-
+        "Value": [
             results["icer"]["Incremental Cost"],
-
             results["icer"]["Incremental QALYs"],
-
-            results["icer"]["ICER"]
-
-        ]
-
+            results["icer"]["ICER"],
+        ],
     })
 
     st.markdown("---")
 
     st.subheader("Probabilistic Cost-Effectiveness Plane")
-
-    from pathlib import Path
 
     psa_file = Path("data/outputs/psa_results.csv")
 
@@ -462,25 +458,18 @@ with tab2:
 
         psa = ProbabilisticSensitivityAnalysis(
             parameters=parameters,
-            n_simulations=1000
+            n_simulations=1000,
         )
 
         psa_df = psa.run()
 
     fig_plane = px.scatter(
-
         psa_df,
-
         x="Incremental QALYs",
-
         y="Incremental Cost",
-
         title="Probabilistic Cost-Effectiveness Plane (1,000 PSA Simulations)",
-
         opacity=0.45,
-
-        color_discrete_sequence=["royalblue"]
-
+        color_discrete_sequence=["royalblue"],
     )
 
     # -----------------------------
@@ -500,8 +489,8 @@ with tab2:
         line=dict(
             color="red",
             width=3,
-            dash="dash"
-        )
+            dash="dash",
+        ),
     )
 
     fig_plane.add_annotation(
@@ -511,58 +500,39 @@ with tab2:
         showarrow=False,
         font=dict(
             color="red",
-            size=13
+            size=13,
         ),
-        bgcolor="black"
+        bgcolor="black",
     )
 
     fig_plane.update_traces(
-
         marker=dict(
-
             size=6,
-
             line=dict(
                 width=0.3,
-                color="black"
-            )
-
-        )
-
+                color="black",
+            ),
+        ),
     )
 
     fig_plane.add_vline(
-
         x=0,
-
         line_dash="dash",
-
-        line_color="black"
-
+        line_color="black",
     )
 
     fig_plane.add_hline(
-
         y=0,
-
         line_dash="dash",
-
-        line_color="black"
-
+        line_color="black",
     )
 
     fig_plane.update_layout(
-
         height=750,
-
         showlegend=False,
-
         xaxis_title="Incremental QALYs",
-
         yaxis_title="Incremental Cost ($)",
-
-        title_x=0.35
-
+        title_x=0.35,
     )
 
     # ---------------------------------------
@@ -574,202 +544,114 @@ with tab2:
     mean_cost = psa_df["Incremental Cost"].mean()
 
     fig_plane.add_scatter(
-
         x=[mean_qaly],
-
         y=[mean_cost],
-
         mode="markers+text",
-
         text=["Mean"],
-
         textposition="top center",
-
         marker=dict(
-
             color="red",
-
             size=16,
-
-            symbol="diamond"
-
+            symbol="diamond",
         ),
-
-        name="Mean PSA"
-
+        name="Mean PSA",
     )
 
     fig_plane.update_xaxes(
-
         range=[-0.2, 1.0],
-
         zeroline=True,
-
         zerolinecolor="black",
-
-        zerolinewidth=2
-
+        zerolinewidth=2,
     )
 
     fig_plane.update_yaxes(
-
         range=[-100000, 300000],
-
         zeroline=True,
-
         zerolinecolor="black",
-
         zerolinewidth=2,
-
-        tickformat=".0%"
+        tickformat=".0%",
     )
 
     st.plotly_chart(
-
         fig_plane,
-
         use_container_width=True,
-
-        key="ce_plane"
-
+        key="ce_plane",
     )
-
-    import os
 
     os.makedirs("data/outputs", exist_ok=True)
 
     try:
-        fig_plane.write_image(
-            "data/outputs/ce_plane.png"
-        )
+        fig_plane.write_image("data/outputs/ce_plane.png")
     except Exception:
         pass
 
     st.markdown("---")
 
-    st.subheader(
-        "Cost-Effectiveness Acceptability Curve"
-    )
+    st.subheader("Cost-Effectiveness Acceptability Curve")
 
-    wtp_range = np.arange(
-        0,
-        300001,
-        5000
-    )
+    wtp_range = np.arange(0, 300001, 5000)
 
     probabilities = []
 
     for wtp in wtp_range:
-            nmb = (
+        nmb = wtp * psa_df["Incremental QALYs"] - psa_df["Incremental Cost"]
+        probability = (nmb > 0).mean()
+        probabilities.append(probability)
 
-                wtp *
-
-                psa_df["Incremental QALYs"]
-
-                -
-
-                psa_df["Incremental Cost"]
-
-            )
-
-            probability = (
-
-                nmb > 0
-
-            ).mean()
-
-            probabilities.append(
-                probability
-            )
-
-    ceac_df = pd.DataFrame(
-
-        {
-
-            "WTP": wtp_range,
-
-            "Probability": probabilities
-
-        }
-    )
+    ceac_df = pd.DataFrame({
+        "WTP": wtp_range,
+        "Probability": probabilities,
+    })
 
     fig_ceac = px.line(
-
         ceac_df,
-
         x="WTP",
-
         y="Probability",
-
-        title="Cost-Effectiveness Acceptability Curve"
+        title="Cost-Effectiveness Acceptability Curve",
     )
 
     fig_ceac.add_vline(
-
         x=wtp_threshold,
-
         line_dash="dash",
-
         line_color="red",
-
-        annotation_text= f"WTP Threshold (${wtp_threshold:,}/QALY)",
-
-        annotation_position="top"
+        annotation_text=f"WTP Threshold (${wtp_threshold:,}/QALY)",
+        annotation_position="top",
     )
 
     fig_ceac.update_traces(
-
         mode="lines+markers",
-
-        marker=dict(
-            size=7
-        ),
-
+        marker=dict(size=7),
         line=dict(
             width=5,
-            color="lime"
-        )
+            color="lime",
+        ),
     )
 
     fig_ceac.update_layout(
-
         template="plotly_dark",
-
         xaxis_title="WTP Threshold ($/QALY)",
-
         yaxis_title="Probability Cost-Effective",
-
-        yaxis=dict(
-            range=[0,1]
-        )
+        yaxis=dict(range=[0, 1]),
     )
 
     st.plotly_chart(
-
         fig_ceac,
-
         use_container_width=True,
-
-        key="ceac"
-
+        key="ceac",
     )
 
     try:
-        fig_ceac.write_image(
-            "data/outputs/ceac.png"
-        )
+        fig_ceac.write_image("data/outputs/ceac.png")
     except Exception:
         pass
 
     prob_30k = (
-        psa_df["Incremental Cost"]
-        <
-        wtp_threshold * psa_df["Incremental QALYs"]
+        psa_df["Incremental Cost"] < wtp_threshold * psa_df["Incremental QALYs"]
     ).mean()
 
     probability = ceac_df.loc[
         ceac_df["WTP"] == wtp_threshold,
-        "Probability"
+        "Probability",
     ].iloc[0]
 
     st.success(
@@ -783,24 +665,17 @@ with tab2:
     )
 
     fig_ceac.update_layout(
-
         template="plotly_dark",
-
         height=750,
-
         title_x=0.25,
-
         xaxis_title="Willingness-to-Pay Threshold ($/QALY)",
-
         yaxis_title="Probability Cost-Effective",
-
         yaxis=dict(
             range=[0, 1],
-            tickformat=".0%"
+            tickformat=".0%",
         ),
-
-        hovermode="x unified"
-    )    
+        hovermode="x unified",
+    )
 
     st.info("""
 
@@ -831,7 +706,7 @@ with tab2:
 
     tornado = TornadoPlot(
         tornado_df,
-        results["icer"]["ICER"]
+        results["icer"]["ICER"],
     )
 
     fig = tornado.plot(save=True)
@@ -841,7 +716,7 @@ with tab2:
     st.dataframe(
         incremental_df,
         hide_index=True,
-        use_container_width=True
+        use_container_width=True,
     )
 
 with tab3:
@@ -849,86 +724,61 @@ with tab3:
     st.subheader("Budget Impact Analysis")
 
     bia = BudgetImpactAnalysis(
-
         results,
-
         parameters,
-
         population_growth=population_growth,
-
     )
 
     budget_df = bia.calculate()
 
-    budget_plot = BudgetImpactPlot(
-        "data/outputs/budget_impact.csv"
-    )
+    budget_plot = BudgetImpactPlot("data/outputs/budget_impact.csv")
 
     st.markdown("---")
 
     c1, c2, c3, c4 = st.columns(4)
 
     with c1:
-
         st.metric(
             "Eligible Population",
-            f"{parameters['cohort_size']:,}"
+            f"{parameters['cohort_size']:,}",
         )
 
     with c2:
-
         st.metric(
             "Budget Per Patient",
-            f"${results['drug_a']['Total Cost']:,.0f}"
+            f"${results['drug_a']['Total Cost']:,.0f}",
         )
 
     with c3:
-
         st.metric(
             "5-Year Budget Impact",
-            f"${budget_df['Cumulative Budget Impact'].iloc[-1]:,.0f}"
+            f"${budget_df['Cumulative Budget Impact'].iloc[-1]:,.0f}",
         )
 
     with c4:
-
         st.metric(
             "Population Growth",
-            f"{bia.population_growth*100:.1f}%"
+            f"{bia.population_growth * 100:.1f}%",
         )
 
     left, right = st.columns(2)
 
     with left:
-
-        fig = budget_plot.annual_budget_plot(
-            save=True
-        )
-
+        fig = budget_plot.annual_budget_plot(save=True)
         st.pyplot(fig)
 
     with right:
-
-        fig = budget_plot.cumulative_budget_plot(
-            save=True
-        )
-
+        fig = budget_plot.cumulative_budget_plot(save=True)
         st.pyplot(fig)
 
     left, right = st.columns(2)
 
     with left:
-
-        fig = budget_plot.treated_population_plot(
-            save=True
-        )
-
+        fig = budget_plot.treated_population_plot(save=True)
         st.pyplot(fig)
 
     with right:
-
-        fig = budget_plot.combined_budget_plot(
-            save=True
-        )
+        fig = budget_plot.combined_budget_plot(save=True)
 
     st.pyplot(fig)
 
@@ -937,27 +787,18 @@ with tab3:
     st.subheader("Budget Impact Results")
 
     st.dataframe(
-
         budget_df,
-
         hide_index=True,
-
-        use_container_width=True
-
+        use_container_width=True,
     )
 
     csv = budget_df.to_csv(index=False)
 
     st.download_button(
-
         "Download Budget Impact Results",
-
         csv,
-
         file_name="budget_impact.csv",
-
-        mime="text/csv"
-
+        mime="text/csv",
     )
 
 with tab4:
@@ -971,16 +812,11 @@ with tab4:
     csv = comparison_df.to_csv(index=False).encode()
 
     st.download_button(
-
         "Download Results CSV",
-
         csv,
-
         file_name="results.csv",
-
         use_container_width=True,
-
-        mime="text/csv"
+        mime="text/csv",
     )
 
     st.caption("Complete cost-effectiveness results")
@@ -1006,6 +842,13 @@ with tab4:
         "text/csv",
     )
 
+    safe_download_button(
+        "Download HTA Executive Summary",
+        "data/outputs/hta_executive_summary.md",
+        "hta_executive_summary.md",
+        "text/markdown",
+    )
+
     st.markdown("---")
 
     st.header("📈 Figures")
@@ -1016,7 +859,7 @@ with tab4:
         "Download CE Plane (Interactive HTML)",
         html,
         file_name="ce_plane.html",
-        mime="text/html"
+        mime="text/html",
     )
 
     html = fig_ceac.to_html()
@@ -1025,7 +868,7 @@ with tab4:
         "Download CEAC (Interactive HTML)",
         html,
         file_name="ceac.html",
-        mime="text/html"
+        mime="text/html",
     )
 
     safe_download_button(
@@ -1052,46 +895,40 @@ with tab4:
     st.markdown("---")
 
     st.success(
-    """
+        """
     Download the complete HEOR project.
 
     Includes:
 
-    • Results CSV
+- Results CSV
 
-    • PSA
+- PSA
 
-    • OWSA
+- OWSA
 
-    • Budget Impact
+- Budget Impact
 
-    • All figures
+- All figures
 
-    • ZIP archive
+- ZIP archive
     """
     )
 
     zip_path = "data/outputs/HEOR_Results.zip"
 
-    with ZipFile(zip_path,"w") as zip_file:
-
+    with ZipFile(zip_path, "w") as zip_file:
         for file in Path("data/outputs").glob("*"):
-
             if file.name == "HEOR_Results.zip":
                 continue
+            zip_file.write(file, arcname=file.name)
 
-            zip_file.write(
-                file,
-                arcname=file.name
-            )
-
-    with open(zip_path,"rb") as file:
-
+    with open(zip_path, "rb") as file:
         st.download_button(
-
             "Download Complete Project",
-
             file,
-
-            file_name="HEOR_Results.zip"
+            file_name="HEOR_Results.zip",
+            key="download_complete_project_final",
         )
+
+with tab5:
+    render_agent_chat()
